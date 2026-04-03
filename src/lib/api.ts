@@ -45,3 +45,8 @@ export const uploadApi = {
     });
   },
 };
+
+export const aiApi = {
+  analyzeClaim: (data: any) => apiFetch('/api/analyze-claim', { method: 'POST', body: JSON.stringify(data) }),
+  getSuggestions: (description: string) => apiFetch('/api/suggestions', { method: 'POST', body: JSON.stringify({ description }) }),
+};

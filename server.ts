@@ -1,5 +1,4 @@
 import express from 'express';
-import { createServer as createViteServer } from 'vite';
 import path from 'path';
 import { fileURLToPath } from 'url';
 import sqlite3 from 'sqlite3';
@@ -11,19 +10,21 @@ import multer from 'multer';
 import fs from 'fs';
 import dotenv from 'dotenv';
 import crypto from 'crypto';
+import { GoogleGenAI } from '@google/genai';
+import { analyzeClaim } from './services/aiService.js';
 
 dotenv.config();
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 
-const PORT = 3000;
+const PORT = process.env.PORT || 3000;
 const JWT_SECRET = process.env.JWT_SECRET || 'autoclaim-secret-key';
 
 // Multer setup for image uploads
 const storage = multer.diskStorage({
   destination: (req, file, cb) => {
-    const uploadDir = path.join(__dirname, 'public/uploads');
+    const uploadDir = path.join(__dirname, 'dist/uploads');
     if (!fs.existsSync(uploadDir)) {
       fs.mkdirSync(uploadDir, { recursive: true });
     }
@@ -39,11 +40,11 @@ async function startServer() {
   const app = express();
   app.use(express.json());
   app.use(cors());
-  app.use('/uploads', express.static(path.join(__dirname, 'public/uploads')));
+  app.use('/uploads', express.static(path.join(__dirname, 'dist/uploads')));
 
   // Database initialization
   const db = await open({
-    filename: './database.sqlite',
+    filename: path.join(__dirname, 'database.sqlite'),
     driver: sqlite3.Database,
   });
 
@@ -190,8 +191,35 @@ async function startServer() {
     res.json({ urls });
   });
 
+  // AI Analysis Route
+  app.post('/api/analyze-claim', authenticateToken, async (req: any, res) => {
+    const { description, firText, images } = req.body;
+    try {
+      const result = await analyzeClaim(description, firText, images);
+      res.json(result);
+    } catch (error: any) {
+      res.status(500).json({ error: error.message });
+    }
+  });
+
+  // AI Suggestions Route
+  app.post('/api/suggestions', authenticateToken, async (req: any, res) => {
+    const { description } = req.body;
+    try {
+      const ai = new GoogleGenAI({ apiKey: process.env.GEMINI_API_KEY });
+      const response = await ai.models.generateContent({
+        model: "gemini-3-flash-preview",
+        contents: `Based on this accident description, what other specific details should the user add to make the insurance claim more robust? (e.g. weather, speed, witnesses, exact time, road conditions). Description: ${description}`,
+      });
+      res.json({ suggestions: response.text });
+    } catch (error: any) {
+      res.status(500).json({ error: error.message });
+    }
+  });
+
   // Vite middleware for development
   if (process.env.NODE_ENV !== 'production') {
+    const { createServer: createViteServer } = await import('vite');
     const vite = await createViteServer({
       server: { middlewareMode: true },
       appType: 'spa',

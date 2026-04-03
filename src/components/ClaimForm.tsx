@@ -1,5 +1,5 @@
 import React, { useState, useRef } from 'react';
-import { claimApi, uploadApi } from '../lib/api';
+import { claimApi, uploadApi, aiApi } from '../lib/api';
 import { 
   X, 
   ChevronRight, 
@@ -13,10 +13,8 @@ import {
   Sparkles
 } from 'lucide-react';
 import { motion, AnimatePresence } from 'framer-motion';
-import { analyzeClaim, AIAnalysisResult } from '../services/aiService';
 import { cn, formatCurrency } from '../lib/utils';
 import { toast } from 'sonner';
-import { GoogleGenAI } from "@google/genai";
 
 interface ClaimFormProps {
   user: any;
@@ -57,7 +55,7 @@ export default function ClaimForm({ user, onClose }: ClaimFormProps) {
     const toastId = toast.loading("AI is analyzing your claim...");
     try {
       // 1. Run AI Analysis
-      const result = await analyzeClaim(description, firText, images);
+      const result = await aiApi.analyzeClaim({ description, firText, images });
       setAiResult(result);
       setStep(4); // Move to review step
       toast.success("AI Analysis complete!", { id: toastId });
@@ -146,13 +144,9 @@ export default function ClaimForm({ user, onClose }: ClaimFormProps) {
                       }
                       const toastId = toast.loading("AI is analyzing your description...");
                       try {
-                        const ai = new GoogleGenAI({ apiKey: process.env.GEMINI_API_KEY });
-                        const response = await ai.models.generateContent({
-                          model: "gemini-3-flash-preview",
-                          contents: `Based on this accident description, what other specific details should the user add to make the insurance claim more robust? (e.g. weather, speed, witnesses, exact time, road conditions). Description: ${description}`,
-                        });
+                        const response = await aiApi.getSuggestions(description);
                         toast.success("AI Suggestions ready!", { id: toastId });
-                        alert(`AI Suggestions to improve your description:\n\n${response.text}`);
+                        alert(`AI Suggestions to improve your description:\n\n${response.suggestions}`);
                       } catch (e) {
                         toast.error("Failed to get suggestions.", { id: toastId });
                       }
